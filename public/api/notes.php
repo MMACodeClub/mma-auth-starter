@@ -4,8 +4,8 @@ require_once __DIR__ . '/../../app/auth.php';
 require_once __DIR__ . '/../../app/db.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
-if (!in_array($method, ['GET', 'POST', 'DELETE'], true)) {
-    header('Allow: GET, POST, DELETE');
+if (!in_array($method, ['GET', 'POST', 'PATCH', 'DELETE'], true)) {
+    header('Allow: GET, POST, PATCH, DELETE');
     json_error(405, 'Methode nicht unterstützt.');
 }
 $config = require __DIR__ . '/../../app/load-config.php';
@@ -13,11 +13,12 @@ $user = mma_require_user($config);
 
 if ($method !== 'GET') {
     $input = read_json();
-    if ($method === 'POST') {
+    if ($method === 'POST' || $method === 'PATCH') {
         $text = is_string($input['text'] ?? null) ? trim($input['text']) : '';
         $length = preg_match_all('/./us', $text);
         if ($text === '' || $length === false || $length > 500) json_error(400, 'Bitte gib einen Text mit 1–500 Zeichen ein.');
-    } elseif (!is_int($input['id'] ?? null) || $input['id'] < 1) {
+    }
+    if ($method !== 'POST' && (!is_int($input['id'] ?? null) || $input['id'] < 1)) {
         json_error(400, 'Bitte gib eine gültige Notiz-ID an.');
     }
 }
@@ -39,6 +40,12 @@ if ($method === 'POST') {
     $pdo->prepare('INSERT INTO notes (user_id, text) VALUES (?, ?)')->execute([$user['id'], $text]);
     $pdo->commit();
     http_response_code(201);
+}
+if ($method === 'PATCH') {
+    // Auch unveränderter Text ist ein erfolgreicher Speichervorgang.
+    $update = $pdo->prepare('UPDATE notes SET text = ? WHERE id = ? AND user_id = ?');
+    $update->execute([$text, $input['id'], $user['id']]);
+    if (!$update->rowCount()) json_error(404, 'Diese Notiz wurde nicht gefunden.');
 }
 if ($method === 'DELETE') {
     $delete = $pdo->prepare('DELETE FROM notes WHERE id = ? AND user_id = ?');

@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mein Projekt · MMA Auth</title>
   <link rel="stylesheet" href="style.css">
-  <script defer src="https://auth.mmacodeclub.ch/sdk/v1.1.0.js" integrity="sha384-K444h5y9j83+5WiCzJsaO18bhb+nybsIMPnOI6TtZXj+LrFeBU9bID8WdCvYTQgS" crossorigin="anonymous"></script>
+  <script defer src="https://auth.mmacodeclub.ch/sdk/v1.2.0.js" integrity="sha384-aMDV6L7LGPAY8mwY+Q3IKJCQCPY2Lr7JTSU1kP/yxqHle8jghSApmSAHwNOorIJ8" crossorigin="anonymous"></script>
+  <script defer src="check.js"></script>
   <script type="module" src="script.js"></script>
 </head>
 <body>
@@ -26,12 +27,19 @@
       <div data-mma-show="out"><button type="button" data-mma-login>Anmelden oder registrieren →</button></div>
       <div data-mma-show="in" hidden><p>Angemeldet als <strong data-mma="name"></strong></p><button class="secondary" type="button" data-mma-logout>Abmelden</button></div>
     </section>
+    <section id="setup" class="card" hidden>
+      <h2>Ist dein Projekt bereit?</h2>
+      <ul></ul>
+      <p>Prüfe zuerst die markierten Punkte.</p>
+      <a href="./">Erneut prüfen</a>
+    </section>
     <section id="workspace" class="card" hidden>
       <h2>Dein Platz für Ideen</h2>
       <form id="note-form">
         <label for="text">Neue Notiz</label>
         <textarea id="text" name="text" rows="3" maxlength="500" required></textarea>
         <button type="submit">Speichern</button>
+        <button id="cancel" type="button" class="secondary" hidden>Abbrechen</button>
       </form>
       <ul id="list" aria-label="Meine Notizen"></ul>
       <p id="empty" hidden>Noch keine Notizen. Schreib deine erste Idee auf.</p>

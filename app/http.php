@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+ini_set('display_errors', '0');
 
 // Für JSON-API-Endpunkte: Diese Datei setzt JSON-Header, auch über auth.php.
 // Für selbst erzeugte HTML-Seiten sind diese Helfer nicht als Seitenvorlage gedacht.

@@ -47,3 +47,6 @@ footer a { display: inline-block; }
 .mascot > div { min-width: 0; }
 .mascot p { margin: 0 0 .25rem; }
 .mascot__description { font-size: .85rem; }
+
+#list li { flex-wrap: wrap; gap: .5rem; }
+#list p { flex: 1 1 14rem; }

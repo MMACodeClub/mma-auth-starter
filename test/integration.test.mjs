@@ -63,6 +63,7 @@ test('PHP/MySQL: validation, two users, foreign IDs, project binding, auth failu
   run('openssl', ['x509', '-req', '-in', path.join(temp, 'server.csr'), '-CA', path.join(temp, 'ca.pem'), '-CAkey', path.join(temp, 'ca-key.pem'), '-CAcreateserial', '-out', path.join(temp, 'cert.pem'), '-days', '1', '-extfile', path.join(temp, 'extensions.cnf')]);
   run('openssl', ['verify', '-CAfile', path.join(temp, 'ca.pem'), path.join(temp, 'cert.pem')]);
   auth = https.createServer({ key: await fs.readFile(path.join(temp, 'key.pem')), cert: await fs.readFile(path.join(temp, 'cert.pem')) }, (req, res) => {
+    if (req.url === '/healthz') { res.end(JSON.stringify({ ok: true })); return; }
     const token = req.headers.authorization?.replace('Bearer ', '');
     let status = 200;
     let data = { user: { ...(token === tokenB ? sam : lea) }, origin };
@@ -93,6 +94,19 @@ test('PHP/MySQL: validation, two users, foreign IDs, project binding, auth failu
   for (let i = 0; i < 50; i++) {
     try { await fetch(base); break; } catch (_) { await sleep(100); }
   }
+  const check = async () => (await fetch(base + '/api/check.php')).json();
+  assert.deepEqual(await check(), {});
+  await fs.rename(path.join(temp, 'config.php'), path.join(temp, 'saved.php'));
+  assert.equal((await check()).config, false);
+  await writeConfig({ ...config, setup: true, db_password: 'DEIN_DATENBANKPASSWORT' });
+  assert.equal((await check()).config, false);
+  sql("CREATE USER 'checkuser'@'%' IDENTIFIED BY 'synthetic-only'; GRANT SELECT ON mma_test.* TO 'checkuser'@'%';");
+  await writeConfig({ ...config, setup: true, db_user: 'checkuser', db_password: 'synthetic-only' });
+  const report = await check();
+  assert.ok(Object.values(report).every(value => typeof value === 'boolean'));
+  for (const key of ['files', 'config', 'extensions', 'auth', 'db', 'tables']) assert.equal(report[key], true, key);
+  assert.equal(report.origin, false); // Local HTTP must not pass as production.
+  await writeConfig();
   assert.equal((await request()).status, 401);
   for (const bad of ['http://auth.example.test', 'https://auth.example.test/', 'https://auth.example.test/path', 'https://user:pass@auth.example.test', 'https://auth.example.test?q=1', 'https://auth.example.test#x', 'https://AUTH.example.test', 'https://auth.example.test:443', 'https://auth.example.test:0', 'https://auth.example.test\\evil']) {
     for (const key of ['auth_url', 'app_origin']) {
@@ -120,6 +134,13 @@ test('PHP/MySQL: validation, two users, foreign IDs, project binding, auth failu
   assert.equal((await request(tokenA)).data.length, 2);
   assert.equal(sql("SELECT COUNT(*) FROM users WHERE id = 'U_AAAAAAAAAAAAAAAA';"), '0');
   assert.equal(sql("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = 'mma_test' AND table_name = 'users' AND column_name IN ('name', 'email');"), '0');
+  assert.equal((await request(tokenB, 'PATCH', { id: aId, text: 'Fremd' })).status, 404);
+  assert.equal((await request(tokenA, 'PATCH', { id: aId, text: ' ' })).status, 400);
+  for (let i = 0; i < 2; i++) {
+    const updated = await request(tokenA, 'PATCH', { id: aId, text: 'Geändert' });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.data.find(n => Number(n.id) === aId).text, 'Geändert');
+  }
   // 2 existing + 97 synthetic rows = 99; concurrent requests may add only one.
   sql(Array.from({ length: 97 }, (_, i) => `INSERT INTO notes (user_id, text) VALUES ('${lea.id}', 'fixture ${i}');`).join('\n'));
   const parallel = await Promise.all(Array.from({ length: 4 }, () => request(tokenA, 'POST', { text: 'last slot' })));

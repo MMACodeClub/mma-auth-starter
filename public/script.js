@@ -4,6 +4,17 @@ const status = document.querySelector('#status');
 const form = document.querySelector('#note-form');
 const list = document.querySelector('#list');
 const workspace = document.querySelector('#workspace');
+let editId = null;
+
+function edit(note = null) {
+  editId = note ? Number(note.id) : null;
+  form.elements.text.value = note?.text ?? '';
+  form.querySelector('label').textContent = note ? 'Notiz bearbeiten' : 'Neue Notiz';
+  form.querySelector('#cancel').hidden = !note;
+  if (note) form.elements.text.focus();
+}
+
+form.querySelector('#cancel').addEventListener('click', () => edit());
 let signedIn = false;
 let busy = true;
 let uncertain = false;
@@ -20,7 +31,7 @@ function closeWorkspace() {
   signedIn = false;
   workspace.hidden = true;
   list.replaceChildren();
-  form.reset();
+  edit();
   document.querySelector('#empty').hidden = true;
   updateControls();
 }
@@ -43,11 +54,11 @@ document.querySelector('#reload').addEventListener('click', () => location.reloa
 async function request(options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
-  const writing = options.method === 'POST' || options.method === 'DELETE';
+  const writing = Boolean(options.method);
   let rejected = false;
   try {
     const response = await mmaAuth.fetch(endpoint, { ...options, signal: controller.signal });
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 401) {
       rejected = true;
       closeWorkspace();
       throw new Error('Dein Login ist abgelaufen oder gehört nicht zu diesem Projekt. Bitte melde dich erneut an.');
@@ -88,7 +99,11 @@ function render(notes) {
       if (busy || uncertain || !signedIn || !confirm('Diese Notiz endgültig löschen?')) return;
       write({ method: 'DELETE', body: JSON.stringify({ id: Number(note.id) }) });
     });
-    item.append(text, button);
+    const change = document.createElement('button');
+    change.className = 'secondary';
+    change.textContent = 'Bearbeiten';
+    change.addEventListener('click', () => edit(note));
+    item.append(text, change, button);
     return item;
   }));
   document.querySelector('#empty').hidden = notes.length !== 0;
@@ -106,7 +121,7 @@ async function write(options) {
     const notes = await request({ ...options, headers: { 'Content-Type': 'application/json' } });
     if (started !== revision || !signedIn) return;
     render(notes);
-    if (options.method === 'POST') form.reset();
+    if (options.method !== 'DELETE' || JSON.parse(options.body).id === editId) edit();
   } catch (error) {
     showError(error);
   } finally {
@@ -117,7 +132,9 @@ async function write(options) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  write({ method: 'POST', body: JSON.stringify({ text: form.elements.text.value }) });
+  const note = { text: form.elements.text.value };
+  if (editId) note.id = editId;
+  write({ method: editId ? 'PATCH' : 'POST', body: JSON.stringify(note) });
 });
 
 try {

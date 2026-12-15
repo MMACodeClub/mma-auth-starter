@@ -38,14 +38,14 @@ async function fixture(t, handle, fast = false) {
   return { page, calls };
 }
 
-test('expired login or wrong project hides and clears private data, including draft text', async (t) => {
-  for (const status of [401, 403]) {
+test('expired login hides and clears private data, including draft text', async (t) => {
+  for (const status of [401]) {
     const { page } = await fixture(t, async (route) => {
       if (route.request().method() === 'GET') return false;
       await route.fulfill({ status, json: { error: 'denied' } }); return true;
     });
     await page.locator('#text').fill('Privater Entwurf');
-    await page.locator('#note-form button').click();
+    await page.locator('#note-form button[type=submit]').click();
     await page.locator('#workspace[hidden]').waitFor({ state: 'attached' });
     assert.equal(await page.locator('#list li').count(), 0);
     assert.equal(await page.locator('#text').inputValue(), '');
@@ -63,20 +63,20 @@ test('all writes share one lock; delete needs confirmation and renders text safe
   });
   assert.equal(await page.locator('#list img').count(), 0);
   page.once('dialog', (dialog) => dialog.dismiss());
-  await page.locator('#list button').first().click();
+  await page.locator('#list button:last-child').first().click();
   assert.equal(calls.length, 1);
   await page.locator('#text').fill('Neu');
-  await page.locator('#note-form button').click();
-  await page.waitForFunction(() => document.querySelector('#note-form button').disabled);
-  assert.equal(await page.locator('#list button:disabled').count(), 2);
+  await page.locator('#note-form button[type=submit]').click();
+  await page.waitForFunction(() => document.querySelector('#note-form button[type=submit]').disabled);
+  assert.equal(await page.locator('#list button:disabled').count(), 4);
   // Even manually dispatched submit events cannot bypass the common lock.
   await page.locator('#note-form').dispatchEvent('submit');
   assert.equal(calls.length, 2);
   release();
-  await page.waitForFunction(() => !document.querySelector('#note-form button').disabled);
+  await page.waitForFunction(() => !document.querySelector('#note-form button[type=submit]').disabled);
   page.once('dialog', (dialog) => dialog.accept());
-  await page.locator('#list button').first().click();
-  await page.waitForFunction(() => !document.querySelector('#note-form button').disabled);
+  await page.locator('#list button:last-child').first().click();
+  await page.waitForFunction(() => !document.querySelector('#note-form button[type=submit]').disabled);
   assert.equal(calls.at(-1).method(), 'DELETE');
 });
 
@@ -90,15 +90,15 @@ test('interrupted or ambiguous writes block retries until reload', async (t) => 
       return true; // timeout: wait until AbortController cancels the request
     }, true);
     await page.locator('#text').fill('Vielleicht gespeichert');
-    await page.locator('#note-form button').click();
+    await page.locator('#note-form button[type=submit]').click();
     await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Speicherstatus unklar'));
-    assert.equal(await page.locator('#note-form button').isDisabled(), true);
-    assert.equal(await page.locator('#list button:disabled').count(), 2);
+    assert.equal(await page.locator('#note-form button[type=submit]').isDisabled(), true);
+    assert.equal(await page.locator('#list button:disabled').count(), 4);
     assert.equal(await page.locator('#reload').isVisible(), true);
     await page.locator('#note-form').dispatchEvent('submit');
     assert.equal(calls.length, 2);
     await page.locator('#reload').click();
-    await page.waitForFunction(() => !document.querySelector('#note-form button').disabled);
+    await page.waitForFunction(() => !document.querySelector('#note-form button[type=submit]').disabled);
     assert.equal(calls.length, 3); // GET only, no repeated POST
   }
 });
@@ -109,9 +109,9 @@ test('a definite validation rejection leaves writing available', async (t) => {
     await route.fulfill({ status: 409, json: { error: 'Höchstens 100 Notizen' } }); return true;
   });
   await page.locator('#text').fill('Zu viel');
-  await page.locator('#note-form button').click();
+  await page.locator('#note-form button[type=submit]').click();
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('100'));
-  assert.equal(await page.locator('#note-form button').isDisabled(), false);
+  assert.equal(await page.locator('#note-form button[type=submit]').isDisabled(), false);
 });
 
 test('local logout clears the workspace while an older write response is still pending', async (t) => {
@@ -123,10 +123,27 @@ test('local logout clears the workspace while an older write response is still p
     await route.fulfill({ json: notes }); return true;
   });
   await page.locator('#text').fill('Entwurf');
-  await page.locator('#note-form button').click();
+  await page.locator('#note-form button[type=submit]').click();
   await page.evaluate(() => document.dispatchEvent(new CustomEvent('mma:user', { detail: null })));
   release();
   await page.waitForFunction(() => document.querySelector('#workspace').getAttribute('aria-busy') === 'false');
   assert.equal(await page.locator('#workspace').isHidden(), true);
   assert.equal(await page.locator('#list li').count(), 0);
+});
+
+test('edit, cancel and access denied without logout', async (t) => {
+  const { page, calls } = await fixture(t, async (route) => {
+    if (route.request().method() !== 'PATCH') return false;
+    await route.fulfill({ status: 403, json: { error: 'Keine Berechtigung' } });
+    return true;
+  });
+  await page.getByText('Bearbeiten').first().click();
+  assert.equal(await page.locator('#text').inputValue(), notes[0].text);
+  await page.locator('#text').fill('Neu');
+  await page.getByText('Speichern').click();
+  await page.getByText('Keine Berechtigung').waitFor();
+  assert.deepEqual(calls.at(-1).postDataJSON(), { id: 1, text: 'Neu' });
+  assert.equal(await page.locator('#workspace').isVisible(), true);
+  await page.getByText('Abbrechen').click();
+  assert.equal(await page.locator('#text').inputValue(), '');
 });

@@ -2,16 +2,22 @@
 declare(strict_types=1);
 require_once __DIR__ . '/http.php';
 
-// Nur mit der Person aus mma_require_user() aufrufen, nie mit Browserangaben.
-function mma_db(array $config, array $user): PDO
+function mma_connect(array $config): PDO
 {
     $dsn = 'mysql:host=' . $config['db_host'] . ';dbname=' . $config['db_name'] . ';charset=utf8mb4';
+    return new PDO($dsn, $config['db_user'], $config['db_password'], [
+        (PHP_VERSION_ID >= 80400 ? Pdo\Mysql::ATTR_FOUND_ROWS : PDO::MYSQL_ATTR_FOUND_ROWS) => true,
+        PDO::ATTR_TIMEOUT => 4,
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+}
+
+function mma_db(array $config, array $user): PDO
+{
     try {
-        $pdo = new PDO($dsn, $config['db_user'], $config['db_password'], [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_EMULATE_PREPARES => false,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        ]);
+        $pdo = mma_connect($config);
     } catch (PDOException $error) {
         json_error(503, 'Keine Verbindung zur Datenbank. Prüfe die Angaben in config.php.');
     }
