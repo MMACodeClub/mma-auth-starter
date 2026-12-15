@@ -50,4 +50,4 @@ Starte mit [einem Aufgabenplaner](https://auth.mmacodeclub.ch/rezepte#aufgaben).
 - **Dienst nicht erreichbar** – Versuche es später erneut. Bei unklarem Speicherstatus zuerst neu laden und den Eintrag prüfen.
 - **Externe API blockiert** – Verwende normales `fetch()` und [erlaube die benötigte Quelle](https://auth.mmacodeclub.ch/rezepte#api). Schlüssel bleiben in PHP. Weitere Beispiele für [Kamera, Karten und Uploads](https://auth.mmacodeclub.ch/rezepte#medien).
 
-[Bestehendes Projekt aktualisieren und Tests ausführen](docs/wartung.md)
+[Optionales KI-Beispiel mit PHP](docs/ki.md) · [Bestehendes Projekt aktualisieren und Tests ausführen](docs/wartung.md)
